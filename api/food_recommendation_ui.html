@@ -1,0 +1,672 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>FoodAI - Dining Hall Optimization Platform</title>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+    <style>
+        :root {
+            --primary: #2563eb;
+            --primary-dark: #1d4ed8;
+            --secondary: #f59e0b;
+            --success: #10b981;
+            --danger: #ef4444;
+            --warning: #f59e0b;
+            --gray-50: #f9fafb;
+            --gray-100: #f3f4f6;
+            --gray-200: #e5e7eb;
+            --gray-300: #d1d5db;
+            --gray-400: #9ca3af;
+            --gray-500: #6b7280;
+            --gray-600: #4b5563;
+            --gray-700: #374151;
+            --gray-800: #1f2937;
+            --gray-900: #111827;
+            
+            --shadow-sm: 0 1px 2px 0 rgb(0 0 0 / 0.05);
+            --shadow: 0 1px 3px 0 rgb(0 0 0 / 0.1), 0 1px 2px -1px rgb(0 0 0 / 0.1);
+            --shadow-md: 0 4px 6px -1px rgb(0 0 0 / 0.1), 0 2px 4px -2px rgb(0 0 0 / 0.1);
+            --shadow-lg: 0 10px 15px -3px rgb(0 0 0 / 0.1), 0 4px 6px -4px rgb(0 0 0 / 0.1);
+            --shadow-xl: 0 20px 25px -5px rgb(0 0 0 / 0.1), 0 8px 10px -6px rgb(0 0 0 / 0.1);
+        }
+
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+            line-height: 1.6;
+            color: var(--gray-900);
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            min-height: 100vh;
+        }
+
+        .container {
+            max-width: 1400px;
+            margin: 0 auto;
+            padding: 2rem;
+        }
+
+        /* Header */
+        .header {
+            text-align: center;
+            color: white;
+            margin-bottom: 3rem;
+        }
+
+        .logo {
+            font-size: 3rem;
+            font-weight: 700;
+            margin-bottom: 0.5rem;
+            background: linear-gradient(45deg, #fff, #e0e7ff);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+            background-clip: text;
+        }
+
+        .tagline {
+            font-size: 1.125rem;
+            opacity: 0.9;
+            font-weight: 400;
+            max-width: 600px;
+            margin: 0 auto;
+        }
+
+        /* Main Layout */
+        .main-layout {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 2rem;
+            background: white;
+            border-radius: 24px;
+            box-shadow: var(--shadow-xl);
+            overflow: hidden;
+        }
+
+        .input-panel, .results-panel {
+            padding: 2rem;
+        }
+
+        .input-panel {
+            background: var(--gray-50);
+            border-right: 1px solid var(--gray-200);
+        }
+
+        .panel-title {
+            font-size: 1.5rem;
+            font-weight: 600;
+            color: var(--gray-900);
+            margin-bottom: 1.5rem;
+            display: flex;
+            align-items: center;
+            gap: 0.5rem;
+        }
+
+        .panel-icon {
+            font-size: 1.5rem;
+        }
+
+        /* Form Elements */
+        .form-group {
+            margin-bottom: 1.5rem;
+        }
+
+        .form-label {
+            display: block;
+            font-size: 0.875rem;
+            font-weight: 500;
+            color: var(--gray-700);
+            margin-bottom: 0.5rem;
+        }
+
+        .form-input {
+            width: 100%;
+            padding: 0.75rem 1rem;
+            border: 1px solid var(--gray-300);
+            border-radius: 8px;
+            font-size: 0.875rem;
+            transition: all 0.2s ease;
+            background: white;
+        }
+
+        .form-input:focus {
+            outline: none;
+            border-color: var(--primary);
+            box-shadow: 0 0 0 3px rgb(37 99 235 / 0.1);
+        }
+
+        .form-textarea {
+            min-height: 200px;
+            resize: vertical;
+            font-family: 'Courier New', monospace;
+            font-size: 0.8rem;
+        }
+
+        /* Buttons */
+        .button-group {
+            display: flex;
+            gap: 0.75rem;
+            margin-bottom: 1.5rem;
+        }
+
+        .btn {
+            padding: 0.75rem 1.5rem;
+            border: none;
+            border-radius: 8px;
+            font-size: 0.875rem;
+            font-weight: 500;
+            cursor: pointer;
+            transition: all 0.2s ease;
+            display: flex;
+            align-items: center;
+            gap: 0.5rem;
+            text-decoration: none;
+        }
+
+        .btn-primary {
+            background: var(--primary);
+            color: white;
+        }
+
+        .btn-primary:hover {
+            background: var(--primary-dark);
+            transform: translateY(-1px);
+            box-shadow: var(--shadow-md);
+        }
+
+        .btn-secondary {
+            background: white;
+            color: var(--gray-700);
+            border: 1px solid var(--gray-300);
+        }
+
+        .btn-secondary:hover {
+            background: var(--gray-50);
+            border-color: var(--gray-400);
+        }
+
+        /* Loading State */
+        .loading {
+            display: none;
+            text-align: center;
+            padding: 2rem;
+            color: var(--gray-500);
+        }
+
+        .spinner {
+            width: 40px;
+            height: 40px;
+            border: 3px solid var(--gray-200);
+            border-top: 3px solid var(--primary);
+            border-radius: 50%;
+            animation: spin 1s linear infinite;
+            margin: 0 auto 1rem;
+        }
+
+        @keyframes spin {
+            0% { transform: rotate(0deg); }
+            100% { transform: rotate(360deg); }
+        }
+
+        /* Results */
+        .results-empty {
+            text-align: center;
+            padding: 3rem 1rem;
+            color: var(--gray-500);
+        }
+
+        .results-empty-icon {
+            font-size: 4rem;
+            margin-bottom: 1rem;
+            opacity: 0.5;
+        }
+
+        .stats-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
+            gap: 1rem;
+            margin-bottom: 2rem;
+        }
+
+        .stat-card {
+            background: white;
+            padding: 1rem;
+            border-radius: 12px;
+            border: 1px solid var(--gray-200);
+            text-align: center;
+        }
+
+        .stat-value {
+            font-size: 1.5rem;
+            font-weight: 700;
+            color: var(--primary);
+            display: block;
+        }
+
+        .stat-label {
+            font-size: 0.75rem;
+            color: var(--gray-500);
+            margin-top: 0.25rem;
+        }
+
+        /* Food Items */
+        .food-list {
+            space-y: 1rem;
+        }
+
+        .food-item {
+            background: white;
+            border-radius: 16px;
+            padding: 1.5rem;
+            margin-bottom: 1rem;
+            border: 1px solid var(--gray-200);
+            transition: all 0.2s ease;
+        }
+
+        .food-item:hover {
+            border-color: var(--primary);
+            box-shadow: var(--shadow-md);
+        }
+
+        .food-header {
+            display: flex;
+            justify-content: between;
+            align-items: flex-start;
+            margin-bottom: 1rem;
+        }
+
+        .food-rank {
+            background: linear-gradient(135deg, var(--danger), #ff6b6b);
+            color: white;
+            padding: 0.25rem 0.75rem;
+            border-radius: 20px;
+            font-size: 0.75rem;
+            font-weight: 600;
+            margin-bottom: 0.5rem;
+            display: inline-block;
+        }
+
+        .food-name {
+            font-size: 1.125rem;
+            font-weight: 600;
+            color: var(--gray-900);
+            margin-bottom: 0.25rem;
+        }
+
+        .disposal-info {
+            font-size: 0.875rem;
+            color: var(--gray-600);
+            margin-bottom: 1rem;
+        }
+
+        .disposal-mass {
+            font-weight: 600;
+            color: var(--danger);
+        }
+
+        /* Recipe Card */
+        .recipe-card {
+            background: linear-gradient(135deg, #f0f9ff, #e0f2fe);
+            border-radius: 12px;
+            padding: 1.25rem;
+            border: 1px solid #bae6fd;
+        }
+
+        .recipe-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: flex-start;
+            margin-bottom: 1rem;
+        }
+
+        .recipe-name {
+            font-size: 1rem;
+            font-weight: 600;
+            color: var(--gray-900);
+        }
+
+        .popularity-badge {
+            background: var(--success);
+            color: white;
+            padding: 0.25rem 0.5rem;
+            border-radius: 12px;
+            font-size: 0.75rem;
+            font-weight: 600;
+        }
+
+        .ingredients-section {
+            margin-bottom: 1rem;
+        }
+
+        .section-label {
+            font-size: 0.75rem;
+            font-weight: 600;
+            color: var(--gray-700);
+            margin-bottom: 0.5rem;
+            text-transform: uppercase;
+            letter-spacing: 0.05em;
+        }
+
+        .ingredient-tags {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 0.5rem;
+        }
+
+        .ingredient-tag {
+            background: white;
+            color: var(--gray-700);
+            padding: 0.25rem 0.75rem;
+            border-radius: 16px;
+            font-size: 0.75rem;
+            border: 1px solid var(--gray-200);
+        }
+
+        .improvements {
+            font-size: 0.875rem;
+            line-height: 1.5;
+            color: var(--gray-700);
+        }
+
+        /* Error State */
+        .error {
+            background: #fef2f2;
+            border: 1px solid #fecaca;
+            color: #dc2626;
+            padding: 1rem;
+            border-radius: 8px;
+            margin-bottom: 1rem;
+        }
+
+        .error-icon {
+            margin-right: 0.5rem;
+        }
+
+        /* Responsive */
+        @media (max-width: 1024px) {
+            .main-layout {
+                grid-template-columns: 1fr;
+            }
+            
+            .input-panel {
+                border-right: none;
+                border-bottom: 1px solid var(--gray-200);
+            }
+        }
+
+        @media (max-width: 640px) {
+            .container {
+                padding: 1rem;
+            }
+            
+            .logo {
+                font-size: 2rem;
+            }
+            
+            .button-group {
+                flex-direction: column;
+            }
+            
+            .stats-grid {
+                grid-template-columns: repeat(2, 1fr);
+            }
+        }
+
+        /* Animations */
+        .fade-in {
+            animation: fadeIn 0.5s ease-in;
+        }
+
+        @keyframes fadeIn {
+            from { opacity: 0; transform: translateY(20px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <!-- Header -->
+        <div class="header">
+            <div class="logo">🍽️ FoodAI</div>
+            <div class="tagline">
+                Transform dining hall experiences with AI-powered food waste analysis and recipe optimization
+            </div>
+        </div>
+
+        <!-- Main Interface -->
+        <div class="main-layout">
+            <!-- Input Panel -->
+            <div class="input-panel">
+                <h2 class="panel-title">
+                    <span class="panel-icon">📊</span>
+                    Food Disposal Analysis
+                </h2>
+
+                <div class="form-group">
+                    <label class="form-label" for="apiUrl">API Endpoint</label>
+                    <input 
+                        type="text" 
+                        id="apiUrl" 
+                        class="form-input"
+                        value="http://localhost:5001/analyze-food-data"
+                        placeholder="Enter API endpoint URL"
+                    >
+                </div>
+
+                <div class="form-group">
+                    <label class="form-label" for="jsonInput">
+                        Disposal Data (JSON)
+                        <span style="color: var(--gray-500); font-weight: normal;">- Higher mass = more disliked</span>
+                    </label>
+                    <textarea 
+                        id="jsonInput" 
+                        class="form-input form-textarea"
+                        placeholder="Paste your food disposal data here..."
+                    ></textarea>
+                </div>
+
+                <div class="button-group">
+                    <button class="btn btn-primary" onclick="analyzeFood()">
+                        🔍 Analyze & Get Recommendations
+                    </button>
+                    <button class="btn btn-secondary" onclick="loadSampleData()">
+                        📋 Load Sample Data
+                    </button>
+                </div>
+
+                <div id="loading" class="loading">
+                    <div class="spinner"></div>
+                    <div>Analyzing with AI...</div>
+                </div>
+            </div>
+
+            <!-- Results Panel -->
+            <div class="results-panel">
+                <h2 class="panel-title">
+                    <span class="panel-icon">🤖</span>
+                    AI Recommendations
+                </h2>
+                
+                <div id="output">
+                    <div class="results-empty">
+                        <div class="results-empty-icon">🎯</div>
+                        <h3>Ready to optimize your dining hall</h3>
+                        <p>Upload your food disposal data to get AI-powered recipe recommendations</p>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        function loadSampleData() {
+            const sampleData = {
+                "food_data": [
+                    {"food_name": "Soggy Pizza", "disposal_mass": 25.3},
+                    {"food_name": "Overcooked Vegetables", "disposal_mass": 18.7},
+                    {"food_name": "Bland Pasta", "disposal_mass": 15.2},
+                    {"food_name": "Dry Chicken", "disposal_mass": 12.1},
+                    {"food_name": "Watery Soup", "disposal_mass": 8.5}
+                ],
+                "top_n_recommendations": 5
+            };
+            
+            document.getElementById('jsonInput').value = JSON.stringify(sampleData, null, 2);
+        }
+
+        async function analyzeFood() {
+            const apiUrl = document.getElementById('apiUrl').value;
+            const jsonInput = document.getElementById('jsonInput').value;
+            const outputDiv = document.getElementById('output');
+            const loadingDiv = document.getElementById('loading');
+            
+            // Clear previous output
+            outputDiv.innerHTML = '';
+            
+            // Validate JSON
+            let data;
+            try {
+                data = JSON.parse(jsonInput);
+            } catch (error) {
+                outputDiv.innerHTML = `
+                    <div class="error">
+                        <span class="error-icon">❌</span>
+                        Invalid JSON format: ${error.message}
+                    </div>
+                `;
+                return;
+            }
+            
+            // Show loading
+            loadingDiv.style.display = 'block';
+            
+            try {
+                const response = await fetch(apiUrl, {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                    },
+                    body: JSON.stringify(data)
+                });
+                
+                if (!response.ok) {
+                    throw new Error(`HTTP ${response.status}: ${response.statusText}`);
+                }
+                
+                const result = await response.json();
+                displayResults(result);
+                
+            } catch (error) {
+                outputDiv.innerHTML = `
+                    <div class="error">
+                        <span class="error-icon">❌</span>
+                        <strong>Connection Error:</strong> ${error.message}
+                        <br><br>
+                        <small>Make sure your API is running at: ${apiUrl}</small>
+                    </div>
+                `;
+            } finally {
+                loadingDiv.style.display = 'none';
+            }
+        }
+
+        function displayResults(data) {
+            const outputDiv = document.getElementById('output');
+            
+            if (!data.most_disliked_foods || data.most_disliked_foods.length === 0) {
+                outputDiv.innerHTML = `
+                    <div class="error">
+                        <span class="error-icon">❌</span>
+                        No recommendations found in the response.
+                    </div>
+                `;
+                return;
+            }
+            
+            let html = '';
+            
+            // Add statistics
+            if (data.analysis_summary) {
+                html += `
+                    <div class="stats-grid">
+                        <div class="stat-card">
+                            <span class="stat-value">${data.analysis_summary.total_foods_analyzed}</span>
+                            <div class="stat-label">Foods Analyzed</div>
+                        </div>
+                        <div class="stat-card">
+                            <span class="stat-value">${data.analysis_summary.recommendations_generated}</span>
+                            <div class="stat-label">AI Recommendations</div>
+                        </div>
+                `;
+                
+                if (data.insights && data.insights.disposal_statistics) {
+                    const stats = data.insights.disposal_statistics;
+                    html += `
+                        <div class="stat-card">
+                            <span class="stat-value">${stats.average_disposal_mass.toFixed(1)}</span>
+                            <div class="stat-label">Avg Disposal Mass</div>
+                        </div>
+                        <div class="stat-card">
+                            <span class="stat-value">${stats.total_disposal_mass.toFixed(1)}</span>
+                            <div class="stat-label">Total Waste</div>
+                        </div>
+                    `;
+                }
+                
+                html += '</div>';
+            }
+            
+            // Add food recommendations
+            html += '<div class="food-list">';
+            
+            data.most_disliked_foods.forEach(food => {
+                const recipe = food.alternative_recipes[0];
+                
+                html += `
+                    <div class="food-item fade-in">
+                        <div class="food-rank">#${food.rank} Most Disliked</div>
+                        <div class="food-name">${food.food_name}</div>
+                        <div class="disposal-info">
+                            Disposal Mass: <span class="disposal-mass">${food.disposal_mass} units</span>
+                        </div>
+                        
+                        <div class="recipe-card">
+                            <div class="recipe-header">
+                                <div class="recipe-name">${recipe.recipe_name}</div>
+                                <div class="popularity-badge">${recipe.estimated_popularity}/10</div>
+                            </div>
+                            
+                            <div class="ingredients-section">
+                                <div class="section-label">Recommended Ingredients</div>
+                                <div class="ingredient-tags">
+                                    ${recipe.similar_ingredients.map(ing => 
+                                        `<span class="ingredient-tag">${ing}</span>`
+                                    ).join('')}
+                                </div>
+                            </div>
+                            
+                            <div class="improvements-section">
+                                <div class="section-label">Improvement Strategy</div>
+                                <div class="improvements">${recipe.improvements}</div>
+                            </div>
+                        </div>
+                    </div>
+                `;
+            });
+            
+            html += '</div>';
+            
+            outputDiv.innerHTML = html;
+        }
+
+        // Load sample data on page load
+        window.onload = function() {
+            loadSampleData();
+        };
+    </script>
+</body>
+</html>
