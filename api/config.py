@@ -55,6 +55,11 @@ class Config:
     FLASK_ENV = os.getenv('FLASK_ENV', 'development')
     FLASK_DEBUG = os.getenv('FLASK_DEBUG', 'True').lower() == 'true'
     
+    # Supabase Configuration
+    SUPABASE_URL = os.getenv('SUPABASE_URL')
+    SUPABASE_KEY = os.getenv('SUPABASE_KEY')
+    SUPABASE_TABLE_NAME = os.getenv('SUPABASE_TABLE_NAME', 'food_disposal_data')
+    
     @classmethod
     def validate_config(cls):
         """
@@ -69,12 +74,25 @@ class Config:
             'SNOWFLAKE_PASSWORD'
         ]
         
+        # Supabase configs are optional for backwards compatibility
+        supabase_configs = ['SUPABASE_URL', 'SUPABASE_KEY']
+        
         missing = []
         for config in required_configs:
             if not getattr(cls, config):
                 missing.append(config)
         
         return len(missing) == 0, missing
+    
+    @classmethod
+    def is_supabase_configured(cls):
+        """
+        Check if Supabase configuration is available.
+        
+        Returns:
+            bool: True if Supabase is properly configured
+        """
+        return bool(cls.SUPABASE_URL and cls.SUPABASE_KEY)
     
     @classmethod
     def get_database_url(cls):

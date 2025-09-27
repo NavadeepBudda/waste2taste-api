@@ -447,6 +447,14 @@
                 </h2>
 
                 <div class="form-group">
+                    <label class="form-label" for="dataMode">Data Source Mode</label>
+                    <select id="dataMode" class="form-input" onchange="toggleDataMode()">
+                        <option value="manual">Manual Input</option>
+                        <option value="auto">Auto-fetch from Supabase</option>
+                    </select>
+                </div>
+
+                <div class="form-group">
                     <label class="form-label" for="apiUrl">API Endpoint</label>
                     <input 
                         type="text" 
@@ -457,7 +465,23 @@
                     >
                 </div>
 
-                <div class="form-group">
+                <div id="autoFetchOptions" class="form-group" style="display: none;">
+                    <label class="form-label" for="hoursBack">Hours Back to Fetch</label>
+                    <input 
+                        type="number" 
+                        id="hoursBack" 
+                        class="form-input"
+                        value="24"
+                        min="1"
+                        max="168"
+                        placeholder="Hours (1-168)"
+                    >
+                    <small style="color: var(--gray-500); font-size: 0.75rem;">
+                        How many hours back to fetch disposal data from Supabase
+                    </small>
+                </div>
+
+                <div id="manualInputSection" class="form-group">
                     <label class="form-label" for="jsonInput">
                         Disposal Data (JSON)
                         <span style="color: var(--gray-500); font-weight: normal;">- Higher mass = more disliked</span>
@@ -471,9 +495,9 @@
 
                 <div class="button-group">
                     <button class="btn btn-primary" onclick="analyzeFood()">
-                        🔍 Analyze & Get Recommendations
+                        <span id="analyzeButtonText">🔍 Analyze & Get Recommendations</span>
                     </button>
-                    <button class="btn btn-secondary" onclick="loadSampleData()">
+                    <button id="loadSampleBtn" class="btn btn-secondary" onclick="loadSampleData()">
                         📋 Load Sample Data
                     </button>
                 </div>
@@ -503,6 +527,31 @@
     </div>
 
     <script>
+        function toggleDataMode() {
+            const dataMode = document.getElementById('dataMode').value;
+            const manualSection = document.getElementById('manualInputSection');
+            const autoOptions = document.getElementById('autoFetchOptions');
+            const loadSampleBtn = document.getElementById('loadSampleBtn');
+            const apiUrl = document.getElementById('apiUrl');
+            const analyzeButtonText = document.getElementById('analyzeButtonText');
+            
+            if (dataMode === 'auto') {
+                // Auto-fetch mode
+                manualSection.style.display = 'none';
+                autoOptions.style.display = 'block';
+                loadSampleBtn.style.display = 'none';
+                apiUrl.value = 'http://localhost:5001/analyze-food-data-auto';
+                analyzeButtonText.textContent = '🚀 Auto-Fetch & Analyze';
+            } else {
+                // Manual mode
+                manualSection.style.display = 'block';
+                autoOptions.style.display = 'none';
+                loadSampleBtn.style.display = 'inline-flex';
+                apiUrl.value = 'http://localhost:5001/analyze-food-data';
+                analyzeButtonText.textContent = '🔍 Analyze & Get Recommendations';
+            }
+        }
+
         function loadSampleData() {
             const sampleData = {
                 "food_data": [
@@ -520,25 +569,36 @@
 
         async function analyzeFood() {
             const apiUrl = document.getElementById('apiUrl').value;
-            const jsonInput = document.getElementById('jsonInput').value;
+            const dataMode = document.getElementById('dataMode').value;
             const outputDiv = document.getElementById('output');
             const loadingDiv = document.getElementById('loading');
             
             // Clear previous output
             outputDiv.innerHTML = '';
             
-            // Validate JSON
             let data;
-            try {
-                data = JSON.parse(jsonInput);
-            } catch (error) {
-                outputDiv.innerHTML = `
-                    <div class="error">
-                        <span class="error-icon">❌</span>
-                        Invalid JSON format: ${error.message}
-                    </div>
-                `;
-                return;
+            
+            if (dataMode === 'auto') {
+                // Auto-fetch mode - prepare request with hours_back parameter
+                const hoursBack = parseInt(document.getElementById('hoursBack').value) || 24;
+                data = {
+                    hours_back: hoursBack,
+                    top_n_recommendations: 10
+                };
+            } else {
+                // Manual mode - validate JSON input
+                const jsonInput = document.getElementById('jsonInput').value;
+                try {
+                    data = JSON.parse(jsonInput);
+                } catch (error) {
+                    outputDiv.innerHTML = `
+                        <div class="error">
+                            <span class="error-icon">❌</span>
+                            Invalid JSON format: ${error.message}
+                        </div>
+                    `;
+                    return;
+                }
             }
             
             // Show loading
@@ -588,6 +648,36 @@
             }
             
             let html = '';
+            
+            // Add data source indicator
+            const dataSource = data.data_source || 'unknown';
+            const sourceDisplay = {
+                'manual': '📋 Manual Input',
+                'supabase': '🗄️ Supabase (Mixed)',
+                'supabase_auto': '🚀 Supabase Auto-Fetch'
+            }[dataSource] || '❓ Unknown Source';
+            
+            html += `
+                <div style="background: var(--gray-100); padding: 0.75rem; border-radius: 8px; margin-bottom: 1rem; font-size: 0.875rem; color: var(--gray-700);">
+                    <strong>Data Source:</strong> ${sourceDisplay}
+                </div>
+            `;
+            
+            // Add Supabase summary if available
+            if (data.supabase_summary) {
+                const summary = data.supabase_summary;
+                html += `
+                    <div style="background: linear-gradient(135deg, #e0f2fe, #f0f9ff); padding: 1rem; border-radius: 8px; margin-bottom: 1rem; border: 1px solid #bae6fd;">
+                        <h4 style="margin: 0 0 0.5rem 0; color: var(--gray-800); font-size: 0.875rem;">📊 Supabase Data Summary</h4>
+                        <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(100px, 1fr)); gap: 0.5rem; font-size: 0.75rem;">
+                            <div><strong>Records:</strong> ${summary.total_records}</div>
+                            <div><strong>Unique Foods:</strong> ${summary.unique_foods}</div>
+                            <div><strong>Total Mass:</strong> ${summary.total_disposal_mass}</div>
+                            <div><strong>Avg Mass:</strong> ${summary.average_disposal_mass}</div>
+                        </div>
+                    </div>
+                `;
+            }
             
             // Add statistics
             if (data.analysis_summary) {

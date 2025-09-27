@@ -30,6 +30,7 @@ from config import Config
 from snowflake_client import SnowflakeClient
 from food_analyzer import FoodAnalyzer
 from recipe_recommender import RecipeRecommender
+from supabase_client import SupabaseClient
 
 # Configure logging for debugging and monitoring
 logging.basicConfig(
@@ -46,6 +47,7 @@ app.config.from_object(Config)
 sf_client = None          # Snowflake database client
 food_analyzer = None      # Food data analysis service
 recipe_recommender = None # Recipe recommendation service
+supabase_client = None    # Supabase database client
 
 # CORS (Cross-Origin Resource Sharing) configuration
 # This allows the API to be accessed from web applications running on different domains
@@ -80,11 +82,12 @@ def initialize_services():
     - SnowflakeClient: Handles database operations and AI recommendations
     - FoodAnalyzer: Processes and analyzes food disposal data
     - RecipeRecommender: Generates improved recipe suggestions
+    - SupabaseClient: Handles food disposal data from Raspberry Pi sensors
     
     Returns:
         bool: True if all services initialized successfully, False otherwise
     """
-    global sf_client, food_analyzer, recipe_recommender
+    global sf_client, food_analyzer, recipe_recommender, supabase_client
     
     try:
         logger.info("Initializing application services...")
@@ -100,6 +103,19 @@ def initialize_services():
         # Initialize recipe recommendation engine
         logger.info("Setting up recipe recommender...")
         recipe_recommender = RecipeRecommender(sf_client)
+        
+        # Initialize Supabase client (optional)
+        logger.info("Setting up Supabase client...")
+        try:
+            supabase_client = SupabaseClient()
+            if supabase_client.is_available():
+                logger.info("Supabase client initialized successfully")
+            else:
+                logger.info("Supabase client not configured - auto-fetch features disabled")
+        except Exception as e:
+            logger.warning(f"Supabase client initialization failed: {str(e)}")
+            logger.info("Continuing without Supabase - manual mode only")
+            supabase_client = None
         
         logger.info("All services initialized successfully")
         return True
@@ -203,15 +219,52 @@ def analyze_food_data():
         data = request.get_json()
         logger.debug(f"Request data keys: {list(data.keys()) if data else 'None'}")
         
-        # Validate required fields
-        if 'food_data' not in data:
-            logger.warning("Missing food_data field in request")
-            return jsonify({
-                'error': 'Missing required field: food_data',
-                'timestamp': datetime.now().isoformat()
-            }), 400
+        # Check if auto-fetch from Supabase is requested
+        fetch_from_supabase = data.get('fetch_from_supabase', False)
         
-        food_data = data['food_data']
+        if fetch_from_supabase:
+            if not supabase_client or not supabase_client.is_available():
+                return jsonify({
+                    'error': 'Supabase not configured - cannot auto-fetch data',
+                    'suggestion': 'Use manual mode by providing food_data field',
+                    'timestamp': datetime.now().isoformat()
+                }), 400
+            
+            try:
+                # Fetch data from Supabase
+                hours_back = data.get('hours_back', 24)
+                logger.info(f"Auto-fetching disposal data from Supabase (last {hours_back} hours)")
+                food_data = supabase_client.fetch_latest_disposal_data(hours_back=hours_back)
+                
+                if not food_data:
+                    return jsonify({
+                        'error': 'No recent disposal data found in Supabase',
+                        'suggestion': 'Check if Raspberry Pi is sending data or use manual mode',
+                        'timestamp': datetime.now().isoformat()
+                    }), 400
+                    
+                logger.info(f"Successfully fetched {len(food_data)} records from Supabase")
+                
+            except Exception as e:
+                logger.error(f"Failed to fetch data from Supabase: {str(e)}")
+                return jsonify({
+                    'error': 'Failed to fetch data from Supabase',
+                    'message': str(e),
+                    'suggestion': 'Use manual mode by providing food_data field',
+                    'timestamp': datetime.now().isoformat()
+                }), 500
+        else:
+            # Validate required fields for manual mode
+            if 'food_data' not in data:
+                logger.warning("Missing food_data field in request")
+                return jsonify({
+                    'error': 'Missing required field: food_data',
+                    'suggestion': 'Provide food_data array or set fetch_from_supabase: true',
+                    'timestamp': datetime.now().isoformat()
+                }), 400
+            
+            food_data = data['food_data']
+        
         top_n = data.get('top_n_recommendations', 10)
         
         # Validate and sanitize top_n parameter
@@ -247,6 +300,7 @@ def analyze_food_data():
         response_data = {
             'status': 'success',
             'timestamp': datetime.now().isoformat(),
+            'data_source': 'supabase' if fetch_from_supabase else 'manual',
             'analysis_summary': {
                 'total_foods_analyzed': len(food_data),
                 'most_disliked_count': len(most_disliked_foods),
@@ -281,6 +335,277 @@ def analyze_food_data():
             'message': str(e),
             'timestamp': datetime.now().isoformat(),
             'suggestion': 'Please contact support if this error persists'
+        }), 500
+
+@app.route('/analyze-food-data-auto', methods=['POST'])
+def analyze_food_data_auto():
+    """
+    Automatically fetch disposal data from Supabase and generate recommendations.
+    
+    This endpoint automatically fetches the latest food disposal data from Supabase
+    (populated by Raspberry Pi sensors) and generates AI-powered recommendations.
+    
+    Expected Request Body:
+        {
+            "hours_back": 24,  // Optional, how many hours back to fetch (default: 24)
+            "top_n_recommendations": 10  // Optional, defaults to 10
+        }
+    
+    Returns:
+        JSON response with analysis results and recommendations
+        
+    Process Flow:
+        1. Fetch latest disposal data from Supabase
+        2. Analyze data to identify most disliked foods
+        3. Generate AI-powered recipe improvements
+        4. Store results and return analysis summary
+    """
+    try:
+        logger.info("Received auto-fetch food data analysis request")
+        
+        # Check if Supabase is available
+        if not supabase_client or not supabase_client.is_available():
+            return jsonify({
+                'error': 'Supabase not configured',
+                'message': 'Auto-fetch feature requires Supabase configuration',
+                'suggestion': 'Use /analyze-food-data endpoint with manual data input',
+                'timestamp': datetime.now().isoformat()
+            }), 400
+        
+        # Parse request data
+        data = request.get_json() if request.is_json else {}
+        hours_back = data.get('hours_back', 24)
+        top_n = data.get('top_n_recommendations', 10)
+        
+        # Validate parameters
+        if not isinstance(hours_back, int) or hours_back <= 0:
+            hours_back = 24
+        if not isinstance(top_n, int) or top_n <= 0:
+            top_n = 10
+            
+        logger.info(f"Auto-fetching disposal data from last {hours_back} hours")
+        
+        # Fetch data from Supabase
+        try:
+            food_data = supabase_client.fetch_latest_disposal_data(hours_back=hours_back)
+            
+            if not food_data:
+                return jsonify({
+                    'error': 'No recent disposal data found',
+                    'message': f'No disposal data found in the last {hours_back} hours',
+                    'suggestion': 'Check if Raspberry Pi sensors are sending data to Supabase',
+                    'timestamp': datetime.now().isoformat()
+                }), 404
+                
+        except Exception as e:
+            logger.error(f"Failed to fetch data from Supabase: {str(e)}")
+            return jsonify({
+                'error': 'Failed to fetch data from Supabase',
+                'message': str(e),
+                'timestamp': datetime.now().isoformat()
+            }), 500
+        
+        logger.info(f"Successfully fetched {len(food_data)} disposal records")
+        
+        # Step 1: Analyze food data to identify most disliked items
+        logger.info("Step 1: Analyzing food disposal patterns...")
+        most_disliked_foods, insights = food_analyzer.process_food_data(food_data, top_n)
+        logger.info(f"Identified {len(most_disliked_foods)} most disliked foods")
+        
+        # Step 2: Store raw food data in Snowflake database
+        logger.info("Step 2: Storing food data in database...")
+        storage_success = sf_client.store_food_data(food_data)
+        if not storage_success:
+            logger.warning("Failed to store food data, continuing with analysis")
+        
+        # Step 3: Generate AI-powered recipe recommendations
+        logger.info("Step 3: Generating AI-powered recipe recommendations...")
+        recommendations = recipe_recommender.generate_bulk_recommendations(most_disliked_foods)
+        logger.info(f"Generated {len(recommendations)} recipe recommendations")
+        
+        # Step 4: Store recommendations for future retrieval
+        logger.info("Step 4: Storing recommendations in database...")
+        rec_storage_success = sf_client.store_recommendations(recommendations)
+        if not rec_storage_success:
+            logger.warning("Failed to store recommendations, but analysis completed")
+        
+        # Get Supabase summary for additional context
+        supabase_summary = supabase_client.get_disposal_summary(hours_back=hours_back)
+        
+        # Prepare response
+        response_data = {
+            'status': 'success',
+            'timestamp': datetime.now().isoformat(),
+            'data_source': 'supabase_auto',
+            'supabase_summary': supabase_summary,
+            'analysis_summary': {
+                'total_foods_analyzed': len(food_data),
+                'most_disliked_count': len(most_disliked_foods),
+                'recommendations_generated': len(recommendations),
+                'data_stored': storage_success,
+                'recommendations_stored': rec_storage_success,
+                'hours_back': hours_back
+            },
+            'most_disliked_foods': recommendations,
+            'insights': insights
+        }
+        
+        logger.info(f"Successfully completed auto-analysis for {len(food_data)} food items")
+        return jsonify(response_data), 200
+        
+    except Exception as e:
+        logger.error(f"Internal server error during auto food data analysis: {str(e)}")
+        logger.error(f"Error type: {type(e).__name__}")
+        logger.error("Full stack trace:", exc_info=True)
+        
+        return jsonify({
+            'error': 'Internal server error',
+            'message': str(e),
+            'timestamp': datetime.now().isoformat(),
+            'suggestion': 'Please contact support if this error persists'
+        }), 500
+
+@app.route('/store-disposal-data', methods=['POST'])
+def store_disposal_data():
+    """
+    Store food disposal data from Raspberry Pi sensors into Supabase.
+    
+    This endpoint is designed to be called by Raspberry Pi devices to store
+    disposal measurements in real-time as they occur in dining halls.
+    
+    Expected Request Body:
+        {
+            "food_name": "Pizza",
+            "disposal_mass": 15.3,
+            "location": "dining_hall_1",  // Optional
+            "session_id": "session_123"   // Optional
+        }
+        
+        OR for bulk storage:
+        {
+            "disposal_records": [
+                {"food_name": "Pizza", "disposal_mass": 15.3},
+                {"food_name": "Salad", "disposal_mass": 8.7}
+            ],
+            "location": "dining_hall_1",  // Optional, applied to all records
+            "session_id": "session_123"   // Optional, applied to all records
+        }
+    
+    Returns:
+        JSON response confirming storage success
+    """
+    try:
+        logger.info("Received disposal data storage request")
+        
+        # Check if Supabase is available
+        if not supabase_client or not supabase_client.is_available():
+            return jsonify({
+                'error': 'Supabase not configured',
+                'message': 'Data storage requires Supabase configuration',
+                'timestamp': datetime.now().isoformat()
+            }), 400
+        
+        # Validate request format
+        if not request.is_json:
+            return jsonify({
+                'error': 'Request must be JSON',
+                'timestamp': datetime.now().isoformat()
+            }), 400
+        
+        data = request.get_json()
+        
+        # Check for bulk storage format
+        if 'disposal_records' in data:
+            # Bulk storage
+            disposal_records = data['disposal_records']
+            location = data.get('location')
+            session_id = data.get('session_id')
+            
+            if not isinstance(disposal_records, list) or not disposal_records:
+                return jsonify({
+                    'error': 'disposal_records must be a non-empty array',
+                    'timestamp': datetime.now().isoformat()
+                }), 400
+            
+            # Add location and session_id to all records if provided
+            for record in disposal_records:
+                if location:
+                    record['location'] = location
+                if session_id:
+                    record['session_id'] = session_id
+            
+            # Store bulk data
+            success = supabase_client.store_bulk_disposal_data(disposal_records)
+            
+            if success:
+                logger.info(f"Successfully stored {len(disposal_records)} disposal records")
+                return jsonify({
+                    'status': 'success',
+                    'message': f'Successfully stored {len(disposal_records)} disposal records',
+                    'records_stored': len(disposal_records),
+                    'timestamp': datetime.now().isoformat()
+                }), 200
+            else:
+                return jsonify({
+                    'error': 'Failed to store disposal records',
+                    'timestamp': datetime.now().isoformat()
+                }), 500
+        
+        else:
+            # Single record storage
+            food_name = data.get('food_name')
+            disposal_mass = data.get('disposal_mass')
+            location = data.get('location')
+            session_id = data.get('session_id')
+            
+            # Validate required fields
+            if not food_name or disposal_mass is None:
+                return jsonify({
+                    'error': 'Missing required fields: food_name and disposal_mass',
+                    'timestamp': datetime.now().isoformat()
+                }), 400
+            
+            # Validate disposal_mass is numeric
+            try:
+                disposal_mass = float(disposal_mass)
+            except (ValueError, TypeError):
+                return jsonify({
+                    'error': 'disposal_mass must be a valid number',
+                    'timestamp': datetime.now().isoformat()
+                }), 400
+            
+            # Store single record
+            success = supabase_client.store_disposal_data(
+                food_name=food_name,
+                disposal_mass=disposal_mass,
+                location=location,
+                session_id=session_id
+            )
+            
+            if success:
+                logger.info(f"Successfully stored disposal data: {food_name} - {disposal_mass}")
+                return jsonify({
+                    'status': 'success',
+                    'message': 'Disposal data stored successfully',
+                    'food_name': food_name,
+                    'disposal_mass': disposal_mass,
+                    'timestamp': datetime.now().isoformat()
+                }), 200
+            else:
+                return jsonify({
+                    'error': 'Failed to store disposal data',
+                    'timestamp': datetime.now().isoformat()
+                }), 500
+        
+    except Exception as e:
+        logger.error(f"Error storing disposal data: {str(e)}")
+        logger.error(f"Error type: {type(e).__name__}")
+        logger.error("Stack trace:", exc_info=True)
+        
+        return jsonify({
+            'error': 'Internal server error',
+            'message': str(e),
+            'timestamp': datetime.now().isoformat()
         }), 500
 
 @app.route('/get-recommendations', methods=['GET'])
